@@ -301,8 +301,17 @@ chmod +x build.sh rootfs/entrypoint.sh
 docker images | grep pengpai-backup
 ```
 
-`build.sh` 会在本目录执行 `docker build -t pengpai-backup:1.1.31 .`。
+`build.sh` 会在本目录执行 `docker build -t hecang01/pengpai-backup:1.1.31 .`。
 镜像约 250–300MB（Samba + Python + nginx）。
+
+**GitHub Actions（可选）**：仓库已带 `.github/workflows/docker.yml`。
+在 GitHub 仓库的 Settings → Secrets and variables → Actions 中添加：
+
+- `DOCKERHUB_USERNAME`
+- `DOCKERHUB_TOKEN`
+
+然后在 Actions 页手动运行 `docker` 工作流（或推 `v*` tag），会自动构建并推送
+`hecang01/pengpai-backup:1.1.31` 和 `:latest`。
 
 ### 4.4 创建容器
 
