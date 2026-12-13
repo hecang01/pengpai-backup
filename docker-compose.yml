@@ -22,4 +22,4 @@ services:
       TZ: Asia/Shanghai
     volumes:
       - /mnt/user/appdata/pengpai-backup:/data
-      - /mnt/user/xiaomi-backup:/backups
+      - /mnt/user/xiaomi-backup:/vol1/backup

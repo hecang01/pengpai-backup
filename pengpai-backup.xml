@@ -9,7 +9,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/yueqihe</Support>
   <Project>https://github.com/yueqihe</Project>
-  <Overview>把小米 HyperOS 手机的整机备份（相册、应用数据、联系人等）直接写入 Unraid。&#13;&#10;&#13;&#10;原理：在 NAS 上模拟小米「智能存储」（设备类型 20），手机扫码授权后通过 mDNS + KCP + DFS 发现并配对，再用一次性 SMB 账号把备份写入 /backups。&#13;&#10;&#13;&#10;要求：&#13;&#10;• 手机为小米/红米 HyperOS 3.0.305.0 及以上，并开启「设置 → 设备互联」&#13;&#10;• 容器必须使用 host 网络（mDNS/UDP）&#13;&#10;• 跨设备还原需要 /dev/fuse 与 SYS_ADMIN（模板已带）&#13;&#10;• 管理页务必设置强密码，只在内网使用</Overview>
+  <Overview>把小米 HyperOS 手机的整机备份（相册、应用数据、联系人等）直接写入 Unraid。&#13;&#10;&#13;&#10;原理：在 NAS 上模拟小米「智能存储」（设备类型 20），手机扫码授权后通过 mDNS + KCP + DFS 发现并配对，再用一次性 SMB 账号把备份写入 /vol1/backup。&#13;&#10;&#13;&#10;要求：&#13;&#10;• 手机为小米/红米 HyperOS 3.0.305.0 及以上，并开启「设置 → 设备互联」&#13;&#10;• 容器必须使用 host 网络（mDNS/UDP）&#13;&#10;• 跨设备还原需要 /dev/fuse 与 SYS_ADMIN（模板已带）&#13;&#10;• 管理页务必设置强密码，只在内网使用</Overview>
   <Category>Backup: Tools:</Category>
   <WebUI>http://[IP]:8867/</WebUI>
   <Icon/>
@@ -22,7 +22,7 @@
   <Requires/>
 
   <Config Name="应用数据 (/data)" Target="/data" Default="/mnt/user/appdata/pengpai-backup" Mode="rw" Description="身份、证书、小米账号会话、配置与日志。不要与其他实例共用。" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/pengpai-backup</Config>
-  <Config Name="备份存储 (/backups)" Target="/backups" Default="/mnt/user/xiaomi-backup" Mode="rw" Description="手机备份实际落盘位置，请提前创建共享。备份根为 /backups/storage/backups。" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/xiaomi-backup</Config>
+  <Config Name="备份存储 (/vol1/backup)" Target="/vol1/backup" Default="/mnt/user/xiaomi-backup" Mode="rw" Description="手机备份实际落盘位置，请提前创建共享。必须挂到 /vol1/backup（fnOS 存储授权要求），备份根为 /vol1/backup/storage/backups。" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/xiaomi-backup</Config>
 
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="运行用户 UID。Unraid 常规文件属主为 99 (nobody)。" Type="Variable" Display="always" Required="false" Mask="false">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="运行用户 GID。Unraid 常规为 100 (users)。" Type="Variable" Display="always" Required="false" Mask="false">100</Config>

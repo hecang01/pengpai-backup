@@ -260,7 +260,7 @@ Go 二进制内嵌整套前端（`web/app.js`、`live.js`、`tasks.js` 等），
 │  │   └─ 私有 smbd 127.0.0.1:<port>       │  │
 │  └───────────────────────────────────────┘  │
 │   /mnt/user/appdata/pengpai-backup → /data  │
-│   /mnt/user/xiaomi-backup          → /backups│
+│   /mnt/user/xiaomi-backup     → /vol1/backup│
 └─────────────────────────────────────────────┘
 ```
 
@@ -268,12 +268,16 @@ Go 二进制内嵌整套前端（`web/app.js`、`live.js`、`tasks.js` 等），
 
 1. **包环境变量**：入口脚本设置
    `TRIM_APPDEST=/opt/pengpai/app`、`TRIM_PKGVAR=/data`、`TRIM_USERNAME=pengpai`、
-   `TRIM_DATA_SHARE_PATHS=/backups`，并预置 `/data/state/application.json`。
+   `TRIM_DATA_SHARE_PATHS=/vol1/backup`，并预置 `/data/state/application.json`。
 2. **网关鉴权**：nginx 反代 Unix socket，注入
    `X-Trim-Userid: 1`、`X-Trim-Username: admin`、`X-Trim-Isadmin: true`，
    对外再加 Basic Auth + 私网白名单。
-3. **共享目录**：不使用 fnOS 的 `MiuyBackup` 共享，直接绑定 `/backups`；
-   备份根为 `/backups/storage/backups`。
+3. **共享目录**：不使用 fnOS 的 `MiuyBackup` 共享，直接把宿主目录挂到 `/vol1/backup`；
+   备份根为 `/vol1/backup/storage/backups`。
+
+> **为什么必须是 `/vol1/backup`**：程序沿用 fnOS 的存储授权检查，备份目录必须位于
+> `/vol*` 存储空间下的**子目录**，且不能是卷根，也不能是符号链接或嵌套 bind mount。
+> 挂到 `/backups` 或直接挂到 `/vol1` 都会在 UI 报「备份位置缺少读写权限」。
 
 ### 4.2 目录说明
 
@@ -323,7 +327,7 @@ docker images | grep pengpai-backup
 3. 确认：
    - 网络：`host`
    - `/data` → `/mnt/user/appdata/pengpai-backup`
-   - `/backups` → 你的备份共享（例如 `/mnt/user/xiaomi-backup`，需先创建）
+   - `/vol1/backup` → 你的备份共享（例如 `/mnt/user/xiaomi-backup`，需先创建）
    - `WEB_PASSWORD` 设一个强密码
    - ExtraParams 已含 `--device=/dev/fuse --cap-add=SYS_ADMIN --stop-timeout=90`
 4. Apply。
@@ -342,7 +346,7 @@ docker run -d --name pengpai-backup \
   -e WEB_PORT=8867 -e WEB_USER=admin -e WEB_PASSWORD='换成强密码' \
   -e TZ=Asia/Shanghai \
   -v /mnt/user/appdata/pengpai-backup:/data \
-  -v /mnt/user/xiaomi-backup:/backups \
+  -v /mnt/user/xiaomi-backup:/vol1/backup \
   hecang01/pengpai-backup:1.1.31
 ```
 
@@ -404,7 +408,7 @@ HyperOS 3.0.4.0 上无法使用智能存储备份，需 3.0.305+）。
 5. **单实例**：一个 `/data` 对应一套身份/账号，不要让两个容器共用同一 `/data`。
 6. **`/dev/fuse`**：没有它也能备份，但「跨设备还原」会失败；Unraid 需
    `--device /dev/fuse --cap-add SYS_ADMIN`。
-7. **文件系统**：`/backups` 建议用阵列共享或独立数据集；shfs/FUSE 之上再叠 SMB
+7. **文件系统**：`/vol1/backup` 建议用阵列共享或独立数据集；shfs/FUSE 之上再叠 SMB
    写入性能一般，但可用。备份目录的属主必须是 `PUID:PGID`。
 8. **mDNS**：host 网络下会占用 5353/udp；若同机还有 Avahi 等 mDNS 服务，
    一般能共存（都用了 SO_REUSEADDR），但出现发现异常时先排查这里。
@@ -420,7 +424,7 @@ HyperOS 3.0.4.0 上无法使用智能存储备份，需 3.0.305+）。
 | 二维码不出现 | 容器能否访问 `account.xiaomi.com`；`/data/pengpai-backup.log` 是否有 `xiaomi.account` 错误 |
 | 扫码后登记失败 | 日志 `registration_failed` / `publication_failed`；换网络（IPv6/代理）重试；确认账号状态正常 |
 | 手机看不到 NAS | 手机「设备互联」是否开启；NAS 与手机是否同网段；5353/udp 是否被防火墙/组播隔离；可在管理页加「定向发现 IP」 |
-| 手机能看到但备份失败 | 看 `/data/protocol/events.jsonl` 与 `connection-status.json`；确认私有 smbd 已启动（`ps` 里应有 `smbd -s /data/...`）；检查 `/backups` 属主/空间 |
+| 手机能看到但备份失败 | 看 `/data/protocol/events.jsonl` 与 `connection-status.json`；确认私有 smbd 已启动（`ps` 里应有 `smbd -s /data/...`）；检查 `/vol1/backup` 属主/空间 |
 | 跨设备还原失败 | 确认 `/dev/fuse` 存在、容器有 `SYS_ADMIN`；`fusermount3` 可用 |
 | 端口冲突 | 私有 smbd 用专用高位端口；若日志提示「本机文件服务端口 %d 已被占用」，换时间重启或排查占用 |
 | 升级 | 替换镜像 tag + 重建容器；`/data` 保留身份与账号，无需重新扫码 |
@@ -441,7 +445,7 @@ docker rm -f pengpai-backup
 |---|---|
 | `TRIM_APPDEST=/var/apps/pengpai.yueqihe/target` | `/opt/pengpai/app`（镜像内） |
 | `TRIM_PKGVAR=/var/apps/pengpai.yueqihe/var` | `/data`（持久卷） |
-| fnOS 数据共享 `MiuyBackup` | `/backups`（Unraid 共享） |
+| fnOS 数据共享 `MiuyBackup` | `/vol1/backup`（Unraid 共享） |
 | fnOS 网关 unix socket + 登录态 | nginx 反代 + 注入 `X-Trim-*` + Basic Auth |
 | fnOS 安装向导选目录 | 预置 `application.json` |
 | `TRIM_USERNAME`（包用户） | 容器内 `pengpai`（PUID/PGID 可配） |

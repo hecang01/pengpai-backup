@@ -11,7 +11,7 @@ APP_USER="${APP_USER:-pengpai}"
 PUID="${PUID:-99}"
 PGID="${PGID:-100}"
 STATE_DIR="${STATE_DIR:-/data}"
-BACKUP_DIR="${BACKUP_DIR:-/backups}"
+BACKUP_DIR="${BACKUP_DIR:-/vol1/backup}"
 WEB_PORT="${WEB_PORT:-8867}"
 WEB_USER="${WEB_USER:-admin}"
 WEB_PASSWORD="${WEB_PASSWORD:-}"
@@ -42,9 +42,52 @@ if [ "$APP_UID" != "$PUID" ]; then
 fi
 
 # ---------- 目录与初始配置 ----------
+# 程序是 fnOS 应用，备份目录必须位于 /vol* 存储空间下的子目录（不能是卷根，
+# 也不能只是符号链接/嵌套 bind）；因此默认挂载点用 /vol1/backup。
 mkdir -p "$STATE_DIR/state" "$STATE_DIR/protocol" \
          "$BACKUP_DIR/storage/backups" \
          /run/pengpai /tmp/nginx/{body,proxy,fastcgi,uwsgi,scgi}
+
+if ! mountpoint -q "$BACKUP_DIR" 2>/dev/null && [ "${ALLOW_UNMOUNTED_BACKUPS:-0}" != "1" ]; then
+    log "错误：$BACKUP_DIR 不是挂载点。请把宿主备份目录挂载到 /vol1/backup，例如 -v /mnt/user/xiaomi-backup:/vol1/backup"
+    exit 1
+fi
+
+# 兼容旧版：把 /backups 前缀迁移到新的 /vol1/backup（数据本身不变）
+if [ -s "$STATE_DIR/state/application.json" ]; then
+    python3 - "$STATE_DIR/state/application.json" "$BACKUP_DIR" <<'PY'
+import json, sys
+path, new = sys.argv[1], sys.argv[2].rstrip('/')
+old = '/backups'
+if new == old:
+    raise SystemExit
+with open(path, encoding='utf-8') as fh:
+    data = json.load(fh)
+changed = False
+settings = data.get('settings')
+if isinstance(settings, dict) and isinstance(settings.get('path'), str):
+    value = settings['path']
+    if value == old or value.startswith(old + '/'):
+        settings['path'] = new + value[len(old):]
+        changed = True
+roots = data.get('roots')
+if isinstance(roots, list):
+    updated = []
+    for value in roots:
+        if isinstance(value, str) and (value == old or value.startswith(old + '/')):
+            updated.append(new + value[len(old):])
+            changed = True
+        else:
+            updated.append(value)
+    if changed:
+        data['roots'] = updated
+if changed:
+    with open(path, 'w', encoding='utf-8') as fh:
+        json.dump(data, fh, ensure_ascii=False, indent=2)
+        fh.write('\n')
+    print('migrated /backups -> ' + new)
+PY
+fi
 
 if [ ! -s "$STATE_DIR/state/application.json" ]; then
     python3 - "$STATE_DIR/state/application.json" "$BACKUP_DIR/storage/backups" <<'PY'
