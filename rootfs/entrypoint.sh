@@ -34,6 +34,9 @@ if ! getent passwd "$APP_USER" >/dev/null 2>&1; then
 fi
 APP_UID="$(id -u "$APP_USER")"
 APP_GID="$(id -g "$APP_USER")"
+# PGID 可能复用系统已有组（如 Debian 的 users=100），此时没有同名组；
+# nginx 的 user 指令需要真实的组名，不能想当然用用户名。
+APP_GROUP="$(id -gn "$APP_USER")"
 if [ "$APP_UID" != "$PUID" ]; then
     log "警告：用户 $APP_USER 已存在且 UID=$APP_UID（请求 PUID=$PUID），以实际 UID 为准"
 fi
@@ -99,7 +102,7 @@ else
 fi
 
 cat > /etc/nginx/nginx.conf <<EOF
-user $APP_USER;
+user $APP_USER $APP_GROUP;
 worker_processes 1;
 pid /run/pengpai/nginx.pid;
 error_log /dev/stderr warn;
