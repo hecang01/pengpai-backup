@@ -1,0 +1,26 @@
+第三方程序声明
+================
+
+本仓库的 Dockerfile、rootfs/entrypoint.sh、build.sh、pengpai-backup.xml、
+docker-compose.yml、README.md 等封装文件由 hecang01 编写，采用 MIT 许可证。
+
+app/ 目录内容来自飞牛 fnOS 第三方应用：
+
+    应用名：澎湃备份
+    包名：pengpai.yueqihe
+    版本：1.1.31（x86_64 签名包）
+    作者：情深深雨蒙蒙
+    主页：https://github.com/yueqihe
+
+app/guicang-console-amd64 与 app/protocol/*.py 等文件版权归原作者所有，
+本仓库仅为其在 Unraid / 普通 Docker 环境下的运行封装，未修改其二进制或协议代码。
+
+本项目与小米（Xiaomi）、飞牛（fnOS）官方均无关联，也未获得其授权或背书。
+「小米」「HyperOS」「智能存储」「飞牛」「fnOS」等名称仅用于说明兼容对象。
+
+使用风险由使用者自行承担，包括但不限于：
+  - 小米账号被风控、设备被下线、接口变更导致功能失效；
+  - 管理页权限过高导致的数据误删；
+  - 第三方协议实现可能涉及的合规问题。
+
+请勿将本仓库或镜像用于商业分发；如需再分发 app/ 内的程序，请先获得原作者许可。

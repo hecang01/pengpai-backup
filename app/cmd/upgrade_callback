@@ -1,0 +1,4 @@
+#!/bin/bash
+# fnOS restores the application's running state through cmd/main.
+# Existing settings, identity and backup data require no migration here.
+exit 0

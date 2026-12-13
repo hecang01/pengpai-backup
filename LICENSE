@@ -1,0 +1,27 @@
+# 本仓库的封装脚本 / Dockerfile / Unraid 模板采用 MIT 许可证。
+# app/ 目录内的程序来自飞牛 fnOS 第三方应用「澎湃备份」pengpai.yueqihe 1.1.31，
+# 版权归原作者（情深深雨蒙蒙 / https://github.com/yueqihe）所有，未做修改。
+#
+# 本项目与小米、飞牛 fnOS 官方无关。使用者需自行承担账号、数据与合规风险。
+
+MIT License
+
+Copyright (c) 2026 hecang01
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

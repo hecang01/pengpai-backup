@@ -1,0 +1,12 @@
+#!/bin/bash
+set -eu
+"$(dirname "$0")/main" stop
+package_var="$(readlink -f "${TRIM_PKGVAR:?}")"
+set -- "$package_var"
+if [ "${wizard_delete_data:-false}" = true ]; then
+ set -- "$@" --delete-data
+fi
+if [ "${wizard_unregister_cloud:-false}" = true ]; then
+ set -- "$@" --unregister-cloud
+fi
+PYTHONDONTWRITEBYTECODE=1 exec /usr/bin/python3 "${TRIM_APPDEST:?}/uninstall_data.py" "$@"

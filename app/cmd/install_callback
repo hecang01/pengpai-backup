@@ -1,0 +1,12 @@
+#!/bin/bash
+set -eu
+umask 077
+if [[ ! -c /dev/fuse || ! -r /dev/fuse || ! -w /dev/fuse ]]; then
+  echo '应用无法访问 /dev/fuse，无法使用跨设备还原' > "$TRIM_TEMP_LOGFILE"
+  exit 1
+fi
+mkdir -p "${TRIM_PKGVAR:?}/state" "$TRIM_PKGVAR/protocol"
+# A fresh install uses the fnOS-managed share.
+MIUY_SHARE_PATHS="${TRIM_DATA_SHARE_PATHS:-}"
+exec /usr/bin/python3 "${TRIM_APPDEST:?}/install_storage.py" "$TRIM_PKGVAR" \
+  "${MIUY_SHARE_PATHS%%:*}"

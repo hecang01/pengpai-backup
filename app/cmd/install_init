@@ -1,0 +1,5 @@
+#!/bin/bash
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+for tool in python3 smbd smbclient testparm fusermount3; do command -v "$tool" >/dev/null || { echo "缺少依赖：$tool" > "$TRIM_TEMP_LOGFILE"; exit 1; }; done
+python3 -c 'import requests, cryptography' || { echo '缺少 Python requests 或 cryptography' > "$TRIM_TEMP_LOGFILE"; exit 1; }

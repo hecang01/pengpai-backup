@@ -1,0 +1,25 @@
+# 非 Unraid 环境的等价部署方式（Unraid 请直接用 pengpai-backup.xml）
+services:
+  pengpai-backup:
+    build: .
+    image: hecang01/pengpai-backup:1.1.31
+    container_name: pengpai-backup
+    network_mode: host          # mDNS 5353/udp、KCP 49520/udp、SMB 回连端口
+    restart: unless-stopped
+    stop_grace_period: 90s
+    devices:
+      - /dev/fuse:/dev/fuse     # 跨设备还原（FUSE 挂载）
+    cap_add:
+      - SYS_ADMIN
+    environment:
+      PUID: "99"
+      PGID: "100"
+      APP_USER: pengpai
+      WEB_PORT: "8867"
+      WEB_USER: admin
+      WEB_PASSWORD: "改成强密码"
+      WEB_ALLOW: "10.0.0.0/8 172.16.0.0/12 192.168.0.0/16"
+      TZ: Asia/Shanghai
+    volumes:
+      - /mnt/user/appdata/pengpai-backup:/data
+      - /mnt/user/xiaomi-backup:/backups

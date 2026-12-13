@@ -1,0 +1,96 @@
+#!/bin/bash
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+fail() {
+ printf '%s\n' "$1" >&2
+ if [ -n "${TRIM_TEMP_LOGFILE:-}" ]; then
+  printf '%s\n' "$1" > "$TRIM_TEMP_LOGFILE" || :
+ fi
+ exit 1
+}
+
+DEST="$(readlink -f -- "${TRIM_APPDEST:-}")" || fail '无法定位澎湃备份程序目录。'
+VAR="$(readlink -f -- "${TRIM_PKGVAR:-}")" || fail '无法定位澎湃备份数据目录。'
+[ -n "$DEST" ] && [ -n "$VAR" ] || fail 'fnOS 未提供澎湃备份的程序或数据目录。'
+PID="$VAR/guicang.pid"
+SOCKET="$DEST/guicang.sock"
+READY="$VAR/guicang.web-ready"
+SERVICE_LOG="$VAR/pengpai-backup.log"
+
+running() {
+ local executable
+ service_pid="$(cat -- "$PID" 2>/dev/null)" || return 1
+ case "$service_pid" in ''|*[!0-9]*) return 1;; esac
+ [ "$service_pid" -gt 1 ] && kill -0 "$service_pid" 2>/dev/null || return 1
+ IFS= read -r -d '' executable 2>/dev/null < "/proc/$service_pid/cmdline" || return 1
+ case "$executable" in
+  "$DEST/guicang-console"|"$DEST/guicang-console-amd64"|"$DEST/guicang-console-arm64") return 0;;
+  *) return 1;;
+ esac
+}
+
+wait_for_socket() {
+ local started_pid="$1" attempt
+ for ((attempt=0; attempt<30; attempt++)); do
+  if [ -S "$SOCKET" ] && [ -f "$READY" ] && running; then
+   return 0
+  fi
+  kill -0 "$started_pid" 2>/dev/null || fail '澎湃备份服务启动后退出，请查看应用数据目录中的 pengpai-backup.log。'
+  sleep 1
+ done
+ fail '澎湃备份管理服务启动超时，请查看应用数据目录中的 pengpai-backup.log。'
+}
+
+case "${1:-}" in
+start)
+ if running; then
+  wait_for_socket "$service_pid"
+  exit 0
+ fi
+ machine="$(uname -m)"
+ case "$machine" in
+  x86_64) console="$DEST/guicang-console-amd64";;
+  aarch64|arm64) console="$DEST/guicang-console-arm64";;
+  *) fail "澎湃备份不支持当前处理器架构：$machine";;
+ esac
+ [ -x "$console" ] || fail "澎湃备份缺少当前架构的可执行文件：$machine"
+ umask 077
+ mkdir -p "$VAR/state" "$VAR/protocol/kcp-reference" || fail '无法创建澎湃备份的运行目录，请检查数据卷和权限。'
+ cp "$DEST"/protocol/*.py "$DEST/protocol/public-root-0efa59bd9691.pem" "$VAR/protocol/" ||
+  fail '无法更新澎湃备份的协议文件，请检查应用目录和数据卷权限。'
+ cp "$DEST/protocol/kcp-reference/LICENSE" "$VAR/protocol/kcp-reference/LICENSE" ||
+  fail '无法复制澎湃备份的协议许可证，请检查应用包。'
+ rm -f -- "$SOCKET" "$READY" || fail '无法清理旧的管理连接文件，请检查应用目录权限。'
+ if log_size="$(stat -c %s -- "$SERVICE_LOG" 2>/dev/null)" && [ "$log_size" -ge 5242880 ]; then
+  mv -f -- "$SERVICE_LOG" "$SERVICE_LOG.1" || printf '%s\n' '未能轮转澎湃备份日志，继续使用当前日志。' >&2
+ fi
+ : >> "$SERVICE_LOG" || fail '无法写入澎湃备份日志，请检查数据卷和权限。'
+ export GUICANG_FPK_INSTALLATION=1 PYTHONDONTWRITEBYTECODE=1
+ nohup "$console" -fpk-core -listen "127.0.0.1:8767" -unix-socket "$SOCKET" -python /usr/bin/python3 -bridge "$VAR/protocol" -runtime-root "$VAR/protocol" -data-dir "$VAR/state" >> "$SERVICE_LOG" 2>&1 &
+ started_pid=$!
+ if ! printf '%s\n' "$started_pid" > "$PID"; then
+  kill -TERM "$started_pid" 2>/dev/null || :
+  fail '无法写入澎湃备份的进程记录，请检查数据卷和权限。'
+ fi
+ wait_for_socket "$started_pid"
+ ;;
+stop)
+ if running; then
+  kill -TERM "$service_pid" 2>/dev/null || {
+   if running; then fail '无法停止澎湃备份服务，请检查运行权限。'; fi
+  }
+  for ((attempt=0; attempt<60; attempt++)); do
+   running || break
+   sleep 1
+  done
+  if running; then fail '澎湃备份服务尚未安全退出，请稍后重试。'; fi
+ fi
+ rm -f -- "$PID" "$SOCKET" "$READY" || fail '无法清理澎湃备份的进程记录或管理连接文件。'
+ ;;
+status)
+ running && [ -S "$SOCKET" ] && [ -f "$READY" ] && exit 0
+ exit 3
+ ;;
+*) fail '未知的澎湃备份服务操作。';;
+esac
