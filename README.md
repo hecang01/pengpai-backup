@@ -11,6 +11,7 @@
 
 - GitHub（私有）：<https://github.com/hecang01/pengpai-backup>
 - Docker Hub：`hecang01/pengpai-backup:1.1.31`（同时提供 `latest`）
+- Unraid 双实例模板：`pengpai-backup-a.xml`（192.168.1.71）、`pengpai-backup-b.xml`（192.168.1.72）
 
 ```bash
 docker pull hecang01/pengpai-backup:1.1.31
@@ -28,7 +29,7 @@ docker pull hecang01/pengpai-backup:1.1.31
 | 已验证（本机 Debian 12 容器） | 后端启动、管理页反代、小米扫码会话发起、守护/重启/优雅停止 |
 | 未验证（缺条件） | 真机扫码后的证书签发、云端注册、手机配对、SMB 写入、FUSE 跨设备还原 |
 | 必要适配 | 3 处：`TRIM_*` 环境变量、fnOS 网关身份头、数据目录初始化 |
-| 运行要求 | host 网络（mDNS/UDP）、非 root 用户、`/dev/fuse`（仅跨设备还原） |
+| 运行要求 | 单实例可用 host 网络；双实例使用 Unraid 自定义网络 `br0`（ipvlan）+ 固定 IP；非 root 用户；`/dev/fuse`（仅跨设备还原） |
 | 主要风险 | 小米账号/协议风险；管理页权限极高；逆向协议随小米更新失效 |
 
 ---
@@ -259,8 +260,10 @@ Go 二进制内嵌整套前端（`web/app.js`、`live.js`、`tasks.js` 等），
 │  │   ├─ Python 协议桥（KCP/DFS/mDNS）     │  │
 │  │   └─ 私有 smbd 127.0.0.1:<port>       │  │
 │  └───────────────────────────────────────┘  │
-│   /mnt/user/appdata/pengpai-backup → /data  │
-│   /mnt/user/xiaomi-backup     → /vol1/backup│
+│   A: /mnt/user/appdata/pengpai → /data      │
+│      /mnt/user/backup/mi       → /vol1/backup│
+│   B: /mnt/user/appdata/pengpai-b → /data    │
+│      /mnt/user/backup/mi-b     → /vol1/backup│
 └─────────────────────────────────────────────┘
 ```
 
@@ -287,7 +290,8 @@ unraid-pengpai/
 ├── build.sh                 # 从 fpk 重新组装构建上下文并 docker build
 ├── app/                     # 已从 fpk 解出的程序（可直接构建）
 ├── rootfs/entrypoint.sh     # 用户/目录/配置/后端/nginx/守护
-├── pengpai-backup.xml       # Unraid 容器模板
+├── pengpai-backup-a.xml     # Unraid 实例 A 模板（br0，192.168.1.71）
+├── pengpai-backup-b.xml     # Unraid 实例 B 模板（br0，192.168.1.72）
 └── docker-compose.yml       # 非 Unraid 环境备用
 ```
 
@@ -317,50 +321,75 @@ docker images | grep pengpai-backup
 然后在 Actions 页手动运行 `docker` 工作流（或推 `v*` tag），会自动构建并推送
 `hecang01/pengpai-backup:1.1.31` 和 `:latest`。
 
-### 4.4 创建容器
+### 4.4 Unraid 双实例部署（A/B，当前方案）
 
-**方式 A：Unraid 模板**
+两个实例使用同一个镜像，各自绑定一个小米账号。**同一个 Unraid 上要给每个容器独立 IP，不能使用 `host` 网络**：使用 Unraid 已有自定义网络 `br0`（ipvlan）并给每个容器分配固定 IP。
 
-1. 把 `pengpai-backup.xml` 复制到
-   `/boot/config/plugins/dockerMan/templates-user/`；
-2. Docker → Add Container → 模板选「澎湃备份」；
-3. 确认：
-   - 网络：`host`
-   - `/data` → `/mnt/user/appdata/pengpai-backup`
-   - `/vol1/backup` → 你的备份共享（例如 `/mnt/user/xiaomi-backup`，需先创建）
-   - `WEB_PASSWORD` 设一个强密码
-   - ExtraParams 已含 `--device=/dev/fuse --cap-add=SYS_ADMIN --stop-timeout=90`
-4. Apply。
+| 项目 | 实例 A | 实例 B |
+|---|---|---|
+| 模板文件 | `pengpai-backup-a.xml` | `pengpai-backup-b.xml` |
+| 容器名 | `pengpai-backup-a` | `pengpai-backup-b` |
+| 网络 | `br0`（Custom） | `br0`（Custom） |
+| 固定 IP | `192.168.1.71` | `192.168.1.72` |
+| 管理页 | `http://192.168.1.71:8867/` | `http://192.168.1.72:8867/` |
+| 应用数据 `/data` | `/mnt/user/appdata/pengpai` | `/mnt/user/appdata/pengpai-b` |
+| 备份目录 `/vol1/backup` | `/mnt/user/backup/mi` | `/mnt/user/backup/mi-b` |
+| 绑定账号 | 现有 7011 | 第二个小米账号 |
 
-**方式 B：docker run**
+步骤：
+
+1. 在 Unraid 的 `br0` 网络（本机为 ipvlan）上使用固定 IP；在路由器上为 `192.168.1.71`、`192.168.1.72` 做 DHCP 保留或放到 DHCP 池外。
+2. 把 `pengpai-backup-a.xml`、`pengpai-backup-b.xml` 复制到
+   `/boot/config/plugins/dockerMan/templates-user/`，并按 DockerMan 习惯改名为
+   `my-pengpai-backup-a.xml`、`my-pengpai-backup-b.xml`。
+   **仓库模板里的 `WEB_PASSWORD` 为空**；在 Unraid 上为每个实例设置不同的强密码。
+3. Unraid Docker → Add Container → 分别选择两个模板。模板中：
+   - `Network` 为 `br0`，`MyIP` 为对应固定 IP（不要改成 host）
+   - `ExtraParams` 含 `--device=/dev/fuse --cap-add=SYS_ADMIN --stop-timeout=90 --restart unless-stopped`
+   - `/data` 与 `/vol1/backup` 按上表设置，**两个实例必须使用不同目录**
+   - 环境变量 `PUID=99`、`PGID=100`、`APP_USER=pengpai`、`WEB_PORT=8867`（两个实例 IP 不同，端口可以相同）、`WEB_USER=admin`、`WEB_PASSWORD`、`TZ=Asia/Shanghai`
+4. 分别在浏览器打开 `http://192.168.1.71:8867/`、`http://192.168.1.72:8867/`：
+   - A 保留原设备身份/证书/小米账号会话，不需要重新扫码；IP 变化后手机 1 可能需要刷新“智能存储”列表或重启小米备份 App。
+   - B 是新身份，首次打开后显示二维码，用**手机 2 自己的小米账号**扫码绑定；手机 2 开启「设置 → 设备互联」。
+5. 管理页“智能存储显示名称”分别设为 `NAS-A`、`NAS-B`，便于区分。
+6. 后续更新：在 Unraid Docker 页面分别点 Update 即可。两个容器使用同一个镜像 tag，建议一起更新。
+
+**已验证（本机 Unraid 7.4.0）**：
+
+- `br0` 为 ipvlan，子网 192.168.1.0/24、网关 192.168.1.1；
+- 固定 IP 容器可被局域网访问，mDNS 组播收发正常（可收到手机的 `_lyra-mdns` 查询），容器可正常访问互联网；
+- 应用镜像在 ipvlan 容器中可启动，管理页和 `/api/v1/storage` 正常；
+- 注意：ipvlan 下 Unraid 主机自身默认 ping 不到容器 IP（“Host access to custom networks”关闭），这**不影响手机和局域网客户端**；如果要从主机访问容器，可在 Settings → Docker 中打开该设置（通常需要重启 Docker 服务）。
+
+**单实例 host 网络（旧方案，仅作回滚参考）**
 
 ```bash
-mkdir -p /mnt/user/appdata/pengpai-backup /mnt/user/xiaomi-backup
-
 docker run -d --name pengpai-backup \
-  --network host \
-  --device /dev/fuse --cap-add SYS_ADMIN \
-  --stop-timeout 90 \
-  --restart unless-stopped \
+  --network host --device /dev/fuse --cap-add SYS_ADMIN \
+  --stop-timeout 90 --restart unless-stopped \
   -e PUID=99 -e PGID=100 -e APP_USER=pengpai \
   -e WEB_PORT=8867 -e WEB_USER=admin -e WEB_PASSWORD='换成强密码' \
   -e TZ=Asia/Shanghai \
-  -v /mnt/user/appdata/pengpai-backup:/data \
-  -v /mnt/user/xiaomi-backup:/vol1/backup \
+  -v /mnt/user/appdata/pengpai:/data \
+  -v /mnt/user/backup/mi:/vol1/backup \
   hecang01/pengpai-backup:1.1.31
 ```
 
-> 必须 `--network host`：mDNS 组播（5353/udp）、KCP（49520/udp）以及
-> 手机回连的 SMB 高位端口都需要直接落在主机网络里，bridge 端口映射不可靠。
+**迁移与回滚（当前部署已执行）**
+
+- 迁移前保存旧容器 `docker inspect`、旧模板和 `/data` 备份到 `/mnt/user/appdata/pengpai-rollback/`；
+- 先创建 B，再用同一份 `/data` 创建 A；**不要同时运行新旧 A**；
+- 切换 A 后若需要回滚：停止/删除 A，按上面的 host 网络命令用原 `/data` 重新创建旧容器；
+- 两个实例的 `/data` 不可共用；备份目录也不可共用。
 
 ### 4.5 首次使用
 
-1. 浏览器打开 `http://<Unraid-IP>:8867/`，输入 Basic Auth；
-2. 页面显示二维码 → 用**小米手机**（与 NAS 同一小米账号）扫码授权；
-3. 手机确认后，NAS 会申请设备证书并在云端登记；
+1. 双实例部署时，分别打开 `http://192.168.1.71:8867/`、`http://192.168.1.72:8867/` 并输入各自 Basic Auth；单实例时用对应 IP；
+2. A 已保留现有小米账号；B 的页面显示二维码 → 用**手机 2 自己的小米账号**扫码授权；
+3. 手机确认后，该实例会申请设备证书并在小米云端登记；
 4. 手机上开启 **设置 → 设备互联**；
-5. 手机「设置 → 小米澎湃OS → 备份与恢复」或相册的「智能存储」里应出现这台 NAS
-   （显示名默认是 Unraid 主机名，可在管理页改）；
+5. 手机「设置 → 小米澎湃OS → 备份与恢复」或相册的「智能存储」里应出现对应实例
+   （显示名在管理页改，建议 NAS-A / NAS-B）；
 6. 选择备份项开始备份；管理页可看进度、浏览/删除备份。
 
 首次备份完成后确认落盘：
@@ -405,13 +434,12 @@ HyperOS 3.0.4.0 上无法使用智能存储备份，需 3.0.305+）。
 3. **管理页权限极高**：能浏览、下载、永久删除所有备份，能退出账号并注销云端设备。
    务必设置 `WEB_PASSWORD`，只在内网开放，不要做公网端口转发。
 4. **仅小米手机**：非小米/非 HyperOS 3.0.305+ 无法使用；iPhone、其他安卓不行。
-5. **单实例**：一个 `/data` 对应一套身份/账号，不要让两个容器共用同一 `/data`。
+5. **身份隔离**：一个 `/data` 对应一套身份/账号；双实例的 `/data` 和备份目录都必须独立，不能共用。
 6. **`/dev/fuse`**：没有它也能备份，但「跨设备还原」会失败；Unraid 需
    `--device /dev/fuse --cap-add SYS_ADMIN`。
 7. **文件系统**：`/vol1/backup` 建议用阵列共享或独立数据集；shfs/FUSE 之上再叠 SMB
    写入性能一般，但可用。备份目录的属主必须是 `PUID:PGID`。
-8. **mDNS**：host 网络下会占用 5353/udp；若同机还有 Avahi 等 mDNS 服务，
-   一般能共存（都用了 SO_REUSEADDR），但出现发现异常时先排查这里。
+8. **mDNS**：每个实例在各自 IP 上使用 5353/udp；双实例使用 Unraid `br0`（ipvlan）时已验证组播收发正常。若同机还有 Avahi 等服务，出现发现异常时先排查这里。
 9. **来源与签名**：这是飞牛商店的第三方签名包，在 fnOS 之外运行不受官方支持。
 
 ---
