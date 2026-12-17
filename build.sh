@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION="1.1.31"
+VERSION="1.1.31-r2"
 IMAGE="hecang01/pengpai-backup:${VERSION}"
 
 if [ "${1:-}" != "" ]; then
@@ -29,7 +29,7 @@ if [ ! -x app/guicang-console-amd64 ] || [ ! -x app/cmd/main ]; then
     exit 1
 fi
 
-chmod +x rootfs/entrypoint.sh
+chmod +x rootfs/entrypoint.sh rootfs/auto_merge.py
 
 echo "构建镜像 $IMAGE"
 docker build -t "$IMAGE" .
@@ -41,9 +41,9 @@ docker run -d --name pengpai-backup \\
   --network host --device /dev/fuse --cap-add SYS_ADMIN --stop-timeout 90 \\
   --restart unless-stopped \\
   -e PUID=99 -e PGID=100 -e APP_USER=pengpai \\
-  -e WEB_PORT=8867 -e WEB_USER=admin -e WEB_PASSWORD='改成强密码' \\
+  -e WEB_PORT=8867 -e AUTO_MERGE_CHUNKS=1 \\
   -e TZ=Asia/Shanghai \\
   -v /mnt/user/appdata/pengpai-backup:/data \\
-  -v /mnt/user/xiaomi-backup:/backups \\
+  -v /mnt/user/backup/mi:/vol1/backup \\
   $IMAGE
 EOF

@@ -10,11 +10,12 @@
 ## 现成镜像 / 仓库
 
 - GitHub（私有）：<https://github.com/hecang01/pengpai-backup>
-- Docker Hub：`hecang01/pengpai-backup:1.1.31`（同时提供 `latest`）
+- Docker Hub：`hecang01/pengpai-backup:1.1.31-r2`（同时提供 `latest`；应用本身仍为 1.1.31）。
+  若 Docker Hub 尚未推送或当前不可达，可按 4.3 在本地构建，或使用本机已加载的 `1.1.31-r2` 镜像/tar。
 - Unraid 双实例模板：`pengpai-backup-a.xml`（192.168.1.71）、`pengpai-backup-b.xml`（192.168.1.72）
 
 ```bash
-docker pull hecang01/pengpai-backup:1.1.31
+docker pull hecang01/pengpai-backup:1.1.31-r2
 ```
 
 不想自己构建可直接用上面的镜像，跳到 4.4。
@@ -255,7 +256,7 @@ Go 二进制内嵌整套前端（`web/app.js`、`live.js`、`tasks.js` 等），
 │  ┌───────────────────────────────────────┐  │
 │  │ 容器 pengpai-backup                   │  │
 │  │  nginx :8867 ──unix──► guicang.sock   │  │
-│  │      │ 注入 X-Trim-* / Basic Auth      │  │
+│  │      │ 注入 X-Trim-*（Basic Auth 可选）      │  │
 │  │  guicang-console（非 root）            │  │
 │  │   ├─ Python 协议桥（KCP/DFS/mDNS）     │  │
 │  │   └─ 私有 smbd 127.0.0.1:<port>       │  │
@@ -274,7 +275,7 @@ Go 二进制内嵌整套前端（`web/app.js`、`live.js`、`tasks.js` 等），
    `TRIM_DATA_SHARE_PATHS=/vol1/backup`，并预置 `/data/state/application.json`。
 2. **网关鉴权**：nginx 反代 Unix socket，注入
    `X-Trim-Userid: 1`、`X-Trim-Username: admin`、`X-Trim-Isadmin: true`，
-   对外再加 Basic Auth + 私网白名单。
+   对外再加私网白名单；Basic Auth 可选（当前部署未启用）。
 3. **共享目录**：不使用 fnOS 的 `MiuyBackup` 共享，直接把宿主目录挂到 `/vol1/backup`；
    备份根为 `/vol1/backup/storage/backups`。
 
@@ -290,6 +291,7 @@ unraid-pengpai/
 ├── build.sh                 # 从 fpk 重新组装构建上下文并 docker build
 ├── app/                     # 已从 fpk 解出的程序（可直接构建）
 ├── rootfs/entrypoint.sh     # 用户/目录/配置/后端/nginx/守护
+├── rootfs/auto_merge.py     # 自动合并手机分片备份并触发校验（1.1.31-r2+）
 ├── pengpai-backup-a.xml     # Unraid 实例 A 模板（br0，192.168.1.71）
 ├── pengpai-backup-b.xml     # Unraid 实例 B 模板（br0，192.168.1.72）
 └── docker-compose.yml       # 非 Unraid 环境备用
@@ -309,7 +311,7 @@ chmod +x build.sh rootfs/entrypoint.sh
 docker images | grep pengpai-backup
 ```
 
-`build.sh` 会在本目录执行 `docker build -t hecang01/pengpai-backup:1.1.31 .`。
+`build.sh` 会在本目录执行 `docker build -t hecang01/pengpai-backup:1.1.31-r2 .`。
 镜像约 250–300MB（Samba + Python + nginx）。
 
 **GitHub Actions（可选）**：仓库已带 `.github/workflows/docker.yml`。
@@ -319,7 +321,7 @@ docker images | grep pengpai-backup
 - `DOCKERHUB_TOKEN`
 
 然后在 Actions 页手动运行 `docker` 工作流（或推 `v*` tag），会自动构建并推送
-`hecang01/pengpai-backup:1.1.31` 和 `:latest`。
+`hecang01/pengpai-backup:1.1.31-r2` 和 `:latest`。
 
 ### 4.4 Unraid 双实例部署（A/B，当前方案）
 
@@ -342,12 +344,12 @@ docker images | grep pengpai-backup
 2. 把 `pengpai-backup-a.xml`、`pengpai-backup-b.xml` 复制到
    `/boot/config/plugins/dockerMan/templates-user/`，并按 DockerMan 习惯改名为
    `my-pengpai-backup-a.xml`、`my-pengpai-backup-b.xml`。
-   **仓库模板里的 `WEB_PASSWORD` 为空**；在 Unraid 上为每个实例设置不同的强密码。
+   **当前部署不启用 Basic Auth，模板里也没有 WEB_PASSWORD 配置**；管理页只在内网开放。如需认证，可自行添加 `WEB_USER`/`WEB_PASSWORD` 环境变量。
 3. Unraid Docker → Add Container → 分别选择两个模板。模板中：
    - `Network` 为 `br0`，`MyIP` 为对应固定 IP（不要改成 host）
    - `ExtraParams` 含 `--device=/dev/fuse --cap-add=SYS_ADMIN --stop-timeout=90 --restart unless-stopped`
    - `/data` 与 `/vol1/backup` 按上表设置，**两个实例必须使用不同目录**
-   - 环境变量 `PUID=99`、`PGID=100`、`APP_USER=pengpai`、`WEB_PORT=8867`（两个实例 IP 不同，端口可以相同）、`WEB_USER=admin`、`WEB_PASSWORD`、`TZ=Asia/Shanghai`
+   - 环境变量 `PUID=99`、`PGID=100`、`APP_USER=pengpai`、`WEB_PORT=8867`（两个实例 IP 不同，端口可以相同）、`TZ=Asia/Shanghai`；管理页默认不启用 Basic Auth，如需可额外设置 `WEB_USER`/`WEB_PASSWORD`
 4. 分别在浏览器打开 `http://192.168.1.71:8867/`、`http://192.168.1.72:8867/`：
    - A 保留原设备身份/证书/小米账号会话，不需要重新扫码；IP 变化后手机 1 可能需要刷新“智能存储”列表或重启小米备份 App。
    - B 是新身份，首次打开后显示二维码，用**手机 2 自己的小米账号**扫码绑定；手机 2 开启「设置 → 设备互联」。
@@ -368,11 +370,11 @@ docker run -d --name pengpai-backup \
   --network host --device /dev/fuse --cap-add SYS_ADMIN \
   --stop-timeout 90 --restart unless-stopped \
   -e PUID=99 -e PGID=100 -e APP_USER=pengpai \
-  -e WEB_PORT=8867 -e WEB_USER=admin -e WEB_PASSWORD='换成强密码' \
+  -e WEB_PORT=8867 \
   -e TZ=Asia/Shanghai \
   -v /mnt/user/appdata/pengpai:/data \
   -v /mnt/user/backup/mi:/vol1/backup \
-  hecang01/pengpai-backup:1.1.31
+  hecang01/pengpai-backup:1.1.31-r2
 ```
 
 **迁移与回滚（当前部署已执行）**
@@ -382,9 +384,32 @@ docker run -d --name pengpai-backup \
 - 切换 A 后若需要回滚：停止/删除 A，按上面的 host 网络命令用原 `/data` 重新创建旧容器；
 - 两个实例的 `/data` 不可共用；备份目录也不可共用。
 
+### 4.4.1 自动合并手机分片（镜像 1.1.31-r2）
+
+较新的手机系统/备份客户端会把超大文件按 1GB 分片上传（例如
+`微信(com.tencent.mm).bak.000`、`...001`），但 `descript.xml` 仍声明未分片的
+`微信(com.tencent.mm).bak`。闭源 Go 校验只查这个基名，于是报「备份项声明的文件未找到」。
+
+镜像 `1.1.31-r2` 随容器启动一个 `rootfs/auto_merge.py` 伴随服务（不修改 Go 二进制）：
+
+- 扫描同时含 `end` 和 `descript.xml` 的已完成备份；
+- 发现 `xxx.000`、`xxx.001`… 且基名 `xxx` 不存在时，按编号顺序原子拼接为基名，**保留分片**；
+- 合并后调用本容器管理 API `POST /api/v1/records/<id>/verify`，等待校验通过；
+- 日志在 `docker logs <容器>`，前缀 `[auto-merge]`；
+- 默认开启。`AUTO_MERGE_CHUNKS=0` 关闭合并；`AUTO_MERGE_VERIFY=0` 只合并不触发校验；
+  `AUTO_MERGE_INTERVAL` 默认扫描间隔 30 秒；
+- 触发校验使用容器的管理 API；当前部署未启用 Basic Auth，若自行设置了 `WEB_USER`/`WEB_PASSWORD` 会自动使用；要求容器自身 IP 在 `WEB_ALLOW` 允许范围内（默认允许私网，满足）；
+- 首次启动会处理历史已完成的分片备份；没有 `end` 的未完成备份不会动；
+- 分片会保留，合并后的备份占用约双倍空间；确认手机恢复流程不需要分片前不要删分片；
+- 回滚可继续用 `1.1.31` 镜像，数据格式未变。
+
+如果通过管理页手动触发校验仍看到「备份项声明的文件未找到」，先确认该备份目录里
+所有分片连续（`.000` 起无缺号），再查看 `docker logs` 的 `[auto-merge]`；手动处理步骤
+见 skill `pengpai-backup-unraid` 的「分片备份导致…」一节。
+
 ### 4.5 首次使用
 
-1. 双实例部署时，分别打开 `http://192.168.1.71:8867/`、`http://192.168.1.72:8867/` 并输入各自 Basic Auth；单实例时用对应 IP；
+1. 双实例部署时，分别打开 `http://192.168.1.71:8867/`、`http://192.168.1.72:8867/`（当前不启用 Basic Auth，直接打开；若自行设置了密码则输入）；单实例时用对应 IP；
 2. A 已保留现有小米账号；B 的页面显示二维码 → 用**手机 2 自己的小米账号**扫码授权；
 3. 手机确认后，该实例会申请设备证书并在小米云端登记；
 4. 手机上开启 **设置 → 设备互联**；
@@ -432,7 +457,7 @@ HyperOS 3.0.4.0 上无法使用智能存储备份，需 3.0.305+）。
 2. **协议逆向**：完全依赖小米私有协议（Lyra/MiConnect/DFS），小米一更新就可能失效；
    应用也需要跟着更新。不要把它当唯一备份。
 3. **管理页权限极高**：能浏览、下载、永久删除所有备份，能退出账号并注销云端设备。
-   务必设置 `WEB_PASSWORD`，只在内网开放，不要做公网端口转发。
+   当前部署未启用 Basic Auth，**只在内网开放，不要做公网端口转发**；如需认证可设置 `WEB_PASSWORD`。
 4. **仅小米手机**：非小米/非 HyperOS 3.0.305+ 无法使用；iPhone、其他安卓不行。
 5. **身份隔离**：一个 `/data` 对应一套身份/账号；双实例的 `/data` 和备份目录都必须独立，不能共用。
 6. **`/dev/fuse`**：没有它也能备份，但「跨设备还原」会失败；Unraid 需
@@ -455,6 +480,7 @@ HyperOS 3.0.4.0 上无法使用智能存储备份，需 3.0.305+）。
 | 手机能看到但备份失败 | 看 `/data/protocol/events.jsonl` 与 `connection-status.json`；确认私有 smbd 已启动（`ps` 里应有 `smbd -s /data/...`）；检查 `/vol1/backup` 属主/空间 |
 | 跨设备还原失败 | 确认 `/dev/fuse` 存在、容器有 `SYS_ADMIN`；`fusermount3` 可用 |
 | 端口冲突 | 私有 smbd 用专用高位端口；若日志提示「本机文件服务端口 %d 已被占用」，换时间重启或排查占用 |
+| 备份需检查，提示声明的文件未找到（如微信 `.bak`） | 手机把大文件分片上传了。镜像 `1.1.31-r2` 的 `[auto-merge]` 会自动合并并触发校验；先看 `docker logs` 是否合并成功，分片是否从 `.000` 起连续。更早的镜像需手动拼接，见 skill |
 | 升级 | 替换镜像 tag + 重建容器；`/data` 保留身份与账号，无需重新扫码 |
 
 清理：
@@ -474,7 +500,7 @@ docker rm -f pengpai-backup
 | `TRIM_APPDEST=/var/apps/pengpai.yueqihe/target` | `/opt/pengpai/app`（镜像内） |
 | `TRIM_PKGVAR=/var/apps/pengpai.yueqihe/var` | `/data`（持久卷） |
 | fnOS 数据共享 `MiuyBackup` | `/vol1/backup`（Unraid 共享） |
-| fnOS 网关 unix socket + 登录态 | nginx 反代 + 注入 `X-Trim-*` + Basic Auth |
+| fnOS 网关 unix socket + 登录态 | nginx 反代 + 注入 `X-Trim-*`（Basic Auth 可选，当前未启用） |
 | fnOS 安装向导选目录 | 预置 `application.json` |
 | `TRIM_USERNAME`（包用户） | 容器内 `pengpai`（PUID/PGID 可配） |
 | `/dev/fuse`（安装时检查） | `--device /dev/fuse --cap-add SYS_ADMIN` |

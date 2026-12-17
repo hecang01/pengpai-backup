@@ -27,7 +27,7 @@ jobs:
         with:
           images: hecang01/pengpai-backup
           tags: |
-            type=raw,value=1.1.31
+            type=raw,value=1.1.31-r2
             type=raw,value=latest
 
       - name: Build and push

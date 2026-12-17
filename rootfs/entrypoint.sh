@@ -118,6 +118,26 @@ export GUICANG_FPK_INSTALLATION=1
 export PYTHONDONTWRITEBYTECODE=1
 export HOME="$STATE_DIR"
 export TZ
+export BACKUP_DIR STATE_DIR WEB_PORT WEB_USER WEB_PASSWORD WEB_ALLOW PUID PGID
+
+AUTO_MERGE_SCRIPT=/usr/local/bin/auto_merge.py
+AUTO_PID=""
+
+start_auto_merge() {
+    case "${AUTO_MERGE_CHUNKS:-1}" in
+        0|false|FALSE|no|NO|off|OFF)
+            log "自动合并分片已禁用（AUTO_MERGE_CHUNKS=${AUTO_MERGE_CHUNKS}）"
+            return
+            ;;
+    esac
+    if [ ! -x "$AUTO_MERGE_SCRIPT" ]; then
+        log "警告：找不到自动合并分片脚本 $AUTO_MERGE_SCRIPT"
+        return
+    fi
+    run_as_app python3 -u "$AUTO_MERGE_SCRIPT" &
+    AUTO_PID=$!
+    log "自动合并分片服务已启动（pid=$AUTO_PID）"
+}
 
 run_as_app() {
     setpriv --reuid="$APP_UID" --regid="$APP_GID" --clear-groups -- "$@"
@@ -194,10 +214,14 @@ run_as_app "$CMD" start || log "后端首次启动失败，稍后由守护循环
 
 /usr/sbin/nginx
 log "管理页：http://<NAS-IP>:$WEB_PORT/"
+start_auto_merge
 
 cleanup() {
     set +e
     log "正在停止…"
+    if [ -n "${AUTO_PID:-}" ]; then
+        kill "$AUTO_PID" 2>/dev/null || true
+    fi
     run_as_app "$CMD" stop >/dev/null 2>&1
     /usr/sbin/nginx -s quit >/dev/null 2>&1
     sleep 1
@@ -215,5 +239,9 @@ while :; do
     if ! kill -0 "$(cat /run/pengpai/nginx.pid 2>/dev/null || echo 0)" 2>/dev/null; then
         log "nginx 未运行，重启"
         /usr/sbin/nginx || true
+    fi
+    if [ -n "${AUTO_PID:-}" ] && ! kill -0 "$AUTO_PID" 2>/dev/null; then
+        log "自动合并分片服务退出，重启"
+        start_auto_merge
     fi
 done

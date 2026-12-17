@@ -24,15 +24,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY app/ /opt/pengpai/app/
 COPY rootfs/entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY rootfs/auto_merge.py /usr/local/bin/auto_merge.py
 
 RUN chmod 0755 \
         /usr/local/bin/entrypoint.sh \
+        /usr/local/bin/auto_merge.py \
         /opt/pengpai/app/cmd/* \
         /opt/pengpai/app/install_storage.py \
         /opt/pengpai/app/uninstall_data.py \
         /opt/pengpai/app/guicang-console-amd64
 
-VOLUME ["/data", "/backups"]
+VOLUME ["/data", "/vol1/backup"]
 EXPOSE 8867/tcp 49520/udp 5353/udp
 
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]

@@ -2,7 +2,7 @@
 services:
   pengpai-backup:
     build: .
-    image: hecang01/pengpai-backup:1.1.31
+    image: hecang01/pengpai-backup:1.1.31-r2
     container_name: pengpai-backup
     network_mode: host          # mDNS 5353/udp、KCP 49520/udp、SMB 回连端口
     restart: unless-stopped
@@ -16,10 +16,9 @@ services:
       PGID: "100"
       APP_USER: pengpai
       WEB_PORT: "8867"
-      WEB_USER: admin
-      WEB_PASSWORD: "改成强密码"
+      AUTO_MERGE_CHUNKS: "1"
       WEB_ALLOW: "10.0.0.0/8 172.16.0.0/12 192.168.0.0/16"
       TZ: Asia/Shanghai
     volumes:
       - /mnt/user/appdata/pengpai-backup:/data
-      - /mnt/user/xiaomi-backup:/vol1/backup
+      - /mnt/user/backup/mi:/vol1/backup
