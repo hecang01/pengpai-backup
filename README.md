@@ -481,6 +481,7 @@ HyperOS 3.0.4.0 上无法使用智能存储备份，需 3.0.305+）。
 | 跨设备还原失败 | 确认 `/dev/fuse` 存在、容器有 `SYS_ADMIN`；`fusermount3` 可用 |
 | 端口冲突 | 私有 smbd 用专用高位端口；若日志提示「本机文件服务端口 %d 已被占用」，换时间重启或排查占用 |
 | 备份需检查，提示声明的文件未找到（如微信 `.bak`） | 手机把大文件分片上传了。镜像 `1.1.31-r2` 的 `[auto-merge]` 会自动合并并触发校验；先看 `docker logs` 是否合并成功，分片是否从 `.000` 起连续。更早的镜像需手动拼接，见 skill |
+| 删除提示“有文件任务进行中” | `/api/v1/tasks` 只显示 backup 任务；去 `/data/state/accounts/<account-key>/application.json` 的 `tasks` 查 `kind=verify`、`state=verifying` 的残留任务。停容器、备份该文件、移除该任务、重启后再删除。不要热改；清理任务历史不影响备份文件 |
 | 升级 | 替换镜像 tag + 重建容器；`/data` 保留身份与账号，无需重新扫码 |
 
 清理：
